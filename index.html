@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>marché.com</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+:root{--vert:#e8650a;--or:#fff1e6;--fond:#ffffff;--encre:#1c1c1a;--gris:#6b6b66;--ligne:#f0e2d6}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 Georgia,serif;background:var(--fond);color:var(--encre)}
+h1,h2,h3,button,label,input,select{font-family:system-ui,sans-serif}
+header{background:var(--vert);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:20px;letter-spacing:.5px}header b span{color:var(--or)}
+main{max-width:640px;margin:0 auto;padding:16px}
+h2{font-size:20px;margin:24px 0 4px}
+.sous{color:var(--gris);margin:0 0 12px;font-size:14px}
+.hero{background:var(--or);color:var(--vert);padding:20px 16px;border-radius:6px}
+.hero h1{margin:0 0 6px;font-size:24px;line-height:1.2}.hero p{margin:0}
+.carte{border:1px solid var(--ligne);background:#fff;padding:12px;margin:8px 0;border-radius:4px}
+.carte h3{margin:0;font-size:16px}.carte p{margin:4px 0 0;color:var(--gris);font-size:14px}
+.badge{display:inline-block;background:var(--vert);color:#fff;font:12px system-ui;padding:2px 8px;border-radius:10px;margin-left:6px}
+.pres{color:var(--vert);font:600 12px system-ui}
+button{background:var(--vert);color:#fff;border:0;padding:12px 16px;border-radius:4px;font-size:16px;width:100%;margin-top:8px}
+button.sec{background:#fff;color:var(--vert);border:1px solid var(--vert);width:auto;margin:0;padding:8px 12px;font-size:14px}
+header button{width:auto;margin:0;padding:8px 12px;font-size:14px;background:var(--or);color:var(--vert)}
+input,select{width:100%;padding:12px;margin:4px 0 10px;border:1px solid var(--ligne);border-radius:4px;font-size:16px}
+label{font-size:14px;color:var(--gris)}
+#auth{display:none}.msg{padding:10px;margin:8px 0;background:#fff3cd;border-radius:4px;font:14px system-ui}
+.prix{font:600 16px system-ui;color:var(--vert)}
+@media(min-width:900px){
+header{padding:16px max(24px,calc((100% - 1100px)/2))}
+header b{font-size:26px}
+main{max-width:1100px;padding:32px 24px}
+.hero{padding:48px 40px;border-radius:10px}
+.hero h1{font-size:40px}.hero p{font-size:18px}
+h2{font-size:26px;margin:40px 0 8px}
+#zone{display:grid;grid-template-columns:1fr 1fr auto;gap:0 16px;align-items:end;background:var(--or);padding:8px 20px 20px;border-radius:8px;margin-top:24px}
+#zone h2{grid-column:1/-1;margin:12px 0 4px}
+#zone button{margin:0 0 10px;padding:12px 20px}
+#vendeurs,#produits{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+#vendeurs .carte,#produits .carte{margin:0}
+#vendeurs .sous,#produits .sous{grid-column:1/-1}
+#auth{max-width:480px;margin:24px auto;border:1px solid var(--ligne);border-radius:8px;padding:8px 24px 24px}
+button:hover{filter:brightness(.95);cursor:pointer}
+}
+</style>
+</head>
+<body>
+<header><b>marché<span>.com</span></b><button id="btnCompte">Connexion</button></header>
+<main>
+<section id="auth">
+  <h2 id="titreAuth">Créer mon compte</h2>
+  <div id="msg"></div>
+  <div id="champsInsc">
+    <label>Ton nom ou nom de boutique</label><input id="nom">
+    <label>Pays</label><input id="pays" placeholder="Ex : Guinée">
+    <label>Ville</label><input id="ville" placeholder="Ex : Conakry">
+    <label>Je suis</label>
+    <select id="type"><option value="buyer">Acheteur</option><option value="seller">Vendeur</option><option value="supplier">Fournisseur</option></select>
+  </div>
+  <label>E-mail</label><input id="email" type="email" autocomplete="email">
+  <label>Mot de passe (6 caractères minimum)</label><input id="mdp" type="password" autocomplete="current-password">
+  <button id="valider">Créer mon compte</button>
+  <p class="sous" style="text-align:center"><a href="#" id="bascule">J'ai déjà un compte</a></p>
+</section>
+<section id="accueil">
+  <div class="hero"><h1>Achète d'abord près de chez toi</h1><p>Chaque vendeur est vérifié par marché.com avant de pouvoir publier.</p></div>
+  <div id="zone">
+    <h2>Ta zone</h2>
+    <label>Pays</label><input id="zPays" placeholder="Ex : Guinée">
+    <label>Ville</label><input id="zVille" placeholder="Ex : Conakry">
+    <button class="sec" id="zOk">Voir les vendeurs près de moi</button>
+  </div>
+  <h2>Vendeurs et fournisseurs</h2><p class="sous" id="ssV"></p><div id="vendeurs">Chargement…</div>
+  <h2>Produits</h2><div id="produits">Chargement…</div>
+</section>
+</main>
+<script>
+const sb = supabase.createClient('https://oorigbieggjzlduuafxt.supabase.co','sb_publishable_zylDyHGz5m42OrAJ2Zw8ww_TSk18xcp');
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TYPES = {seller:'Vendeur', supplier:'Fournisseur', buyer:'Acheteur'};
+const norm = s => (s||'').trim().toLowerCase();
+let mode = 'insc', zone = {pays:'', ville:'', }, user = null;
+
+function msg(t){ $('msg').innerHTML = t ? '<div class="msg">'+esc(t)+'</div>' : ''; }
+function setMode(m){
+  mode = m;
+  $('champsInsc').style.display = m==='insc' ? '' : 'none';
+  $('titreAuth').textContent = m==='insc' ? 'Créer mon compte' : 'Me connecter';
+  $('valider').textContent = m==='insc' ? 'Créer mon compte' : 'Me connecter';
+  $('bascule').textContent = m==='insc' ? "J'ai déjà un compte" : 'Créer un compte';
+  msg('');
+}
+$('bascule').onclick = e => { e.preventDefault(); setMode(mode==='insc' ? 'conn' : 'insc'); };
+$('btnCompte').onclick = async () => {
+  if (user) { await sb.auth.signOut(); return; }
+  const ouvert = $('auth').style.display === 'block';
+  $('auth').style.display = ouvert ? 'none' : 'block';
+  $('accueil').style.display = ouvert ? '' : 'none';
+};
+$('valider').onclick = async () => {
+  msg('');
+  const email = $('email').value.trim(), password = $('mdp').value;
+  if (!email || password.length < 6) return msg('Entre ton e-mail et un mot de passe de 6 caractères minimum.');
+  if (mode === 'insc') {
+    if (!$('nom').value.trim() || !$('pays').value.trim()) return msg('Le nom et le pays sont obligatoires.');
+    const { data, error } = await sb.auth.signUp({ email, password, options: { data: {
+      display_name: $('nom').value.trim(), country: $('pays').value.trim(),
+      city: $('ville').value.trim(), account_type: $('type').value } } });
+    if (error) return msg('Inscription impossible : ' + error.message);
+    if (!data.session) return msg('Compte créé. Ouvre le message envoyé à ton e-mail pour confirmer, puis connecte-toi.');
+  } else {
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return msg('Connexion impossible : e-mail ou mot de passe incorrect.');
+  }
+};
+function appliquerUser(u){
+  user = u;
+  $('btnCompte').textContent = u ? 'Déconnexion' : 'Connexion';
+  $('auth').style.display = 'none'; $('accueil').style.display = '';
+  if (u) {
+    const m = u.user_metadata || {};
+    zone = { pays: m.country || '', ville: m.city || '' };
+    $('zone').style.display = 'none';
+  } else { $('zone').style.display = ''; }
+  charger();
+}
+sb.auth.onAuthStateChange((_e, s) => appliquerUser(s ? s.user : null));
+$('zOk').onclick = () => { zone = { pays: $('zPays').value, ville: $('zVille').value }; charger(); };
+
+function proche(p){
+  if (zone.ville && norm(p.city) === norm(zone.ville) && norm(p.country) === norm(zone.pays)) return 0;
+  if (zone.pays && norm(p.country) === norm(zone.pays)) return 1;
+  return 2;
+}
+const LIBELLE = ['Dans ta ville','Dans ton pays','Ailleurs'];
+async function charger(){
+  const { data: pr, error: e1 } = await sb.from('profiles')
+    .select('id,display_name,country,city,account_type,is_verified').in('account_type',['seller','supplier']);
+  if (e1) { $('vendeurs').textContent = 'Impossible de charger les vendeurs.'; return; }
+  const liste = (pr||[]).sort((a,b) => proche(a)-proche(b) || (b.is_verified-a.is_verified));
+  $('ssV').textContent = zone.pays ? 'Les plus proches de toi apparaissent en premier.' : 'Indique ta zone pour voir les plus proches en premier.';
+  $('vendeurs').innerHTML = liste.length ? liste.map(p => `<div class="carte">
+    <h3>${esc(p.display_name||'Sans nom')}${p.is_verified ? '<span class="badge">Vérifié</span>' : ''}</h3>
+    <p>${TYPES[p.account_type]} · ${esc(p.city||'')} ${esc(p.country||'')}</p>
+    ${zone.pays ? '<span class="pres">'+LIBELLE[proche(p)]+'</span>' : ''}</div>`).join('')
+    : '<p class="sous">Aucun vendeur pour le moment. Sois le premier : crée un compte vendeur.</p>';
+  const noms = Object.fromEntries((pr||[]).map(p => [p.id, p]));
+  const { data: pd } = await sb.from('products').select('id,title,description,price,currency,seller_id').order('created_at',{ascending:false});
+  $('produits').innerHTML = (pd && pd.length) ? pd.map(x => { const v = noms[x.seller_id]||{}; return `<div class="carte">
+    <h3>${esc(x.title)}</h3><span class="prix">${esc(x.price)} ${esc(x.currency)}</span>
+    <p>${esc(x.description||'')}</p><p>${esc(v.display_name||'')} ${v.is_verified ? '<span class="badge">Vérifié</span>' : ''}</p></div>`; }).join('')
+    : '<p class="sous">Aucun produit publié. Les vendeurs vérifiés pourront bientôt en ajouter.</p>';
+}
+setMode('insc');
+sb.auth.getSession().then(({data}) => appliquerUser(data.session ? data.session.user : null));
+</script>
+</body>
+</html>
