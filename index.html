@@ -31,6 +31,7 @@ input,select,textarea{width:100%;padding:12px;margin:4px 0 10px;border:1px solid
 label{font-size:14px;color:var(--gris)}
 #auth{display:none}.msg{padding:10px;margin:8px 0;background:#fff3cd;border-radius:4px;font:14px system-ui}
 .prix{font:600 16px system-ui;color:var(--vert)}
+.danger{background:#b3261e}h3{margin:20px 0 4px}
 @media(min-width:900px){
 header{padding:16px max(24px,calc((100% - 1100px)/2))}
 header b{font-size:26px}
@@ -66,6 +67,31 @@ button:hover{filter:brightness(.95);cursor:pointer}
   <label>Mot de passe (6 caractères minimum)</label><input id="mdp" type="password" autocomplete="current-password">
   <button id="valider">Créer mon compte</button>
   <p class="sous" style="text-align:center"><a href="#" id="bascule">J'ai déjà un compte</a></p>
+</section>
+<section id="compte" style="display:none">
+  <p><a href="#" id="retour">← Retour</a></p>
+  <h2>Mon compte</h2>
+  <div id="msgC"></div>
+  <h3>Mes informations</h3>
+  <label>Nom</label><input id="cNom">
+  <label>Pays</label><input id="cPays">
+  <label>Ville</label><input id="cVille">
+  <button id="cSave">Enregistrer</button>
+  <div id="cWa" style="display:none">
+    <h3>Mon numéro WhatsApp</h3>
+    <p class="sous">Visible seulement par les utilisateurs connectés. Écris-le avec l'indicatif du pays, par exemple +224620000000.</p>
+    <input id="cWaNum" type="tel" inputmode="tel" placeholder="+224...">
+    <button id="cWaSave">Enregistrer le numéro</button>
+  </div>
+  <h3>Changer mon mot de passe</h3>
+  <input id="cMdp" type="password" placeholder="Nouveau mot de passe" autocomplete="new-password">
+  <input id="cMdp2" type="password" placeholder="Répète le mot de passe" autocomplete="new-password">
+  <button id="cMdpSave">Changer le mot de passe</button>
+  <button class="sec" id="cOut" style="margin-top:20px">Me déconnecter</button>
+  <h3 style="color:#b3261e">Supprimer mon compte</h3>
+  <p class="sous">Action définitive : ton profil et tes articles seront effacés. Écris SUPPRIMER pour confirmer.</p>
+  <input id="cDelTxt" placeholder="SUPPRIMER">
+  <button class="danger" id="cDel">Supprimer mon compte</button>
 </section>
 <section id="accueil">
   <div class="hero"><h1>Achète d'abord près de chez toi</h1><p>Chaque vendeur est vérifié par marché.com avant de pouvoir publier.</p></div>
@@ -107,11 +133,14 @@ function setMode(m){
   msg('');
 }
 $('bascule').onclick = e => { e.preventDefault(); setMode(mode==='insc' ? 'conn' : 'insc'); };
-$('btnCompte').onclick = async () => {
-  if (user) { await sb.auth.signOut(); return; }
-  const ouvert = $('auth').style.display === 'block';
-  $('auth').style.display = ouvert ? 'none' : 'block';
-  $('accueil').style.display = ouvert ? '' : 'none';
+function vue(v){
+  $('auth').style.display = v==='auth' ? 'block' : 'none';
+  $('compte').style.display = v==='compte' ? 'block' : 'none';
+  $('accueil').style.display = v==='accueil' ? '' : 'none';
+}
+$('btnCompte').onclick = () => {
+  if (user) { if ($('compte').style.display === 'block') vue('accueil'); else ouvrirCompte(); return; }
+  vue($('auth').style.display === 'block' ? 'accueil' : 'auth');
 };
 $('valider').onclick = async () => {
   msg('');
@@ -131,8 +160,8 @@ $('valider').onclick = async () => {
 };
 function appliquerUser(u){
   user = u;
-  $('btnCompte').textContent = u ? 'Déconnexion' : 'Connexion';
-  $('auth').style.display = 'none'; $('accueil').style.display = '';
+  $('btnCompte').textContent = u ? 'Mon compte' : 'Connexion';
+  vue('accueil');
   if (u) {
     const m = u.user_metadata || {};
     zone = { pays: m.country || '', ville: m.city || '' };
@@ -140,7 +169,7 @@ function appliquerUser(u){
   } else { $('zone').style.display = ''; }
   charger();
 }
-sb.auth.onAuthStateChange((_e, s) => appliquerUser(s ? s.user : null));
+sb.auth.onAuthStateChange((e, s) => { if (e === 'TOKEN_REFRESHED' || e === 'USER_UPDATED') return; appliquerUser(s ? s.user : null); });
 $('zOk').onclick = () => { zone = { pays: $('zPays').value, ville: $('zVille').value }; charger(); };
 
 function proche(p){
@@ -178,6 +207,46 @@ $('pOk').onclick = async () => {
   el.innerHTML = '<div class="msg">Article publié.</div>';
   $('pTitre').value = ''; $('pPrix').value = ''; $('pDesc').value = '';
   charger();
+};
+const mc = (t, ok) => { $('msgC').innerHTML = t ? '<div class="msg">' + esc(t) + '</div>' : ''; if (t) window.scrollTo(0, 0); };
+async function ouvrirCompte(){
+  mc(''); vue('compte');
+  const { data: p } = await sb.from('profiles').select('display_name,country,city,account_type').eq('id', user.id).maybeSingle();
+  $('cNom').value = p ? p.display_name || '' : ''; $('cPays').value = p ? p.country || '' : ''; $('cVille').value = p ? p.city || '' : '';
+  const vend = p && (p.account_type === 'seller' || p.account_type === 'supplier');
+  $('cWa').style.display = vend ? '' : 'none';
+  if (vend) { const { data: c } = await sb.from('seller_contacts').select('whatsapp').eq('id', user.id).maybeSingle(); $('cWaNum').value = c ? c.whatsapp : ''; }
+}
+$('retour').onclick = e => { e.preventDefault(); vue('accueil'); };
+$('cSave').onclick = async () => {
+  const nom = $('cNom').value.trim(), pays = $('cPays').value.trim(), ville = $('cVille').value.trim();
+  if (!nom || !pays) return mc('Le nom et le pays sont obligatoires.');
+  const { error } = await sb.from('profiles').update({ display_name: nom, country: pays, city: ville }).eq('id', user.id);
+  if (error) return mc('Enregistrement impossible : ' + error.message);
+  await sb.auth.updateUser({ data: { display_name: nom, country: pays, city: ville } });
+  zone = { pays, ville }; mc('Informations enregistrées.'); charger();
+};
+$('cWaSave').onclick = async () => {
+  const num = $('cWaNum').value.replace(/[\s.\-()]/g, '');
+  if (!/^\+?[0-9]{6,15}$/.test(num)) return mc("Numéro invalide. Exemple : +224620000000.");
+  const { error } = await sb.from('seller_contacts').upsert({ id: user.id, whatsapp: num });
+  mc(error ? 'Enregistrement impossible : ' + error.message : 'Numéro WhatsApp enregistré.');
+};
+$('cMdpSave').onclick = async () => {
+  const a = $('cMdp').value, b = $('cMdp2').value;
+  if (a.length < 6) return mc('Le mot de passe doit avoir au moins 6 caractères.');
+  if (a !== b) return mc('Les deux mots de passe ne sont pas identiques.');
+  const { error } = await sb.auth.updateUser({ password: a });
+  if (error) return mc('Changement impossible : ' + error.message);
+  $('cMdp').value = ''; $('cMdp2').value = ''; mc('Mot de passe changé.');
+};
+$('cOut').onclick = () => sb.auth.signOut();
+$('cDel').onclick = async () => {
+  if ($('cDelTxt').value.trim() !== 'SUPPRIMER') return mc('Écris SUPPRIMER pour confirmer.');
+  const { error } = await sb.rpc('delete_my_account');
+  if (error) return mc('Suppression impossible : ' + error.message);
+  try { await sb.auth.signOut(); } catch (e) {}
+  $('cDelTxt').value = ''; appliquerUser(null);
 };
 if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
 setMode('insc');
