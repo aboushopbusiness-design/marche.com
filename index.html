@@ -12,7 +12,7 @@
 :root{--vert:#e8650a;--or:#fff1e6;--fond:#ffffff;--encre:#1c1c1a;--gris:#6b6b66;--ligne:#f0e2d6}
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.5 Georgia,serif;background:var(--fond);color:var(--encre)}
-h1,h2,h3,button,label,input,select{font-family:system-ui,sans-serif}
+h1,h2,h3,button,label,input,select,textarea{font-family:system-ui,sans-serif}
 header{background:var(--vert);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
 header b{font-size:20px;letter-spacing:.5px}header b span{color:var(--or)}
 main{max-width:640px;margin:0 auto;padding:16px}
@@ -27,7 +27,7 @@ h2{font-size:20px;margin:24px 0 4px}
 button{background:var(--vert);color:#fff;border:0;padding:12px 16px;border-radius:4px;font-size:16px;width:100%;margin-top:8px}
 button.sec{background:#fff;color:var(--vert);border:1px solid var(--vert);width:auto;margin:0;padding:8px 12px;font-size:14px}
 header button{width:auto;margin:0;padding:8px 12px;font-size:14px;background:var(--or);color:var(--vert)}
-input,select{width:100%;padding:12px;margin:4px 0 10px;border:1px solid var(--ligne);border-radius:4px;font-size:16px}
+input,select,textarea{width:100%;padding:12px;margin:4px 0 10px;border:1px solid var(--ligne);border-radius:4px;font-size:16px}
 label{font-size:14px;color:var(--gris)}
 #auth{display:none}.msg{padding:10px;margin:8px 0;background:#fff3cd;border-radius:4px;font:14px system-ui}
 .prix{font:600 16px system-ui;color:var(--vert)}
@@ -76,6 +76,16 @@ button:hover{filter:brightness(.95);cursor:pointer}
     <button class="sec" id="zOk">Voir les vendeurs près de moi</button>
   </div>
   <h2>Vendeurs et fournisseurs</h2><p class="sous" id="ssV"></p><div id="vendeurs">Chargement…</div>
+  <div id="attente" class="msg" style="display:none">Ton compte vendeur est en attente de vérification par marché.com. Tu pourras publier dès qu'il sera vérifié.</div>
+  <div id="vendre" style="display:none">
+    <h2>Publier un article</h2>
+    <div id="msgP"></div>
+    <label>Titre</label><input id="pTitre" maxlength="120">
+    <label>Prix</label><input id="pPrix" type="number" min="0" inputmode="decimal">
+    <label>Monnaie</label><select id="pDev"><option>GNF</option><option>USD</option><option>EUR</option><option>XOF</option></select>
+    <label>Description</label><textarea id="pDesc" rows="3" maxlength="2000"></textarea>
+    <button id="pOk">Publier</button>
+  </div>
   <h2>Produits</h2><div id="produits">Chargement…</div>
 </section>
 </main>
@@ -150,6 +160,9 @@ async function charger(){
     <p>${TYPES[p.account_type]} · ${esc(p.city||'')} ${esc(p.country||'')}</p>
     ${zone.pays ? '<span class="pres">'+LIBELLE[proche(p)]+'</span>' : ''}</div>`).join('')
     : '<p class="sous">Aucun vendeur pour le moment. Sois le premier : crée un compte vendeur.</p>';
+  const moi = user ? (pr||[]).find(p => p.id === user.id) : null;
+  $('vendre').style.display = (moi && moi.is_verified) ? '' : 'none';
+  $('attente').style.display = (moi && !moi.is_verified) ? '' : 'none';
   const noms = Object.fromEntries((pr||[]).map(p => [p.id, p]));
   const { data: pd } = await sb.from('products').select('id,title,description,price,currency,seller_id').order('created_at',{ascending:false});
   $('produits').innerHTML = (pd && pd.length) ? pd.map(x => { const v = noms[x.seller_id]||{}; return `<div class="carte">
@@ -157,9 +170,18 @@ async function charger(){
     <p>${esc(x.description||'')}</p><p>${esc(v.display_name||'')} ${v.is_verified ? '<span class="badge">Vérifié</span>' : ''}</p></div>`; }).join('')
     : '<p class="sous">Aucun produit publié. Les vendeurs vérifiés pourront bientôt en ajouter.</p>';
 }
+$('pOk').onclick = async () => {
+  const el = $('msgP'); const t = $('pTitre').value.trim(), prix = parseFloat($('pPrix').value);
+  if (t.length < 2 || isNaN(prix) || prix < 0) { el.innerHTML = '<div class="msg">Entre un titre et un prix valides.</div>'; return; }
+  const { error } = await sb.from('products').insert({ seller_id: user.id, title: t, description: $('pDesc').value.trim(), price: prix, currency: $('pDev').value });
+  if (error) { el.innerHTML = '<div class="msg">Publication impossible : ' + esc(error.message) + '</div>'; return; }
+  el.innerHTML = '<div class="msg">Article publié.</div>';
+  $('pTitre').value = ''; $('pPrix').value = ''; $('pDesc').value = '';
+  charger();
+};
 if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
 setMode('insc');
 sb.auth.getSession().then(({data}) => appliquerUser(data.session ? data.session.user : null));
 </script>
 </body>
-  </html>
+</html>
