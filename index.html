@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>marché.com</title>
+<meta name="theme-color" content="#e8650a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 :root{--vert:#e8650a;--or:#fff1e6;--fond:#ffffff;--encre:#1c1c1a;--gris:#6b6b66;--ligne:#f0e2d6}
@@ -154,8 +157,9 @@ async function charger(){
     <p>${esc(x.description||'')}</p><p>${esc(v.display_name||'')} ${v.is_verified ? '<span class="badge">Vérifié</span>' : ''}</p></div>`; }).join('')
     : '<p class="sous">Aucun produit publié. Les vendeurs vérifiés pourront bientôt en ajouter.</p>';
 }
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
 setMode('insc');
 sb.auth.getSession().then(({data}) => appliquerUser(data.session ? data.session.user : null));
 </script>
 </body>
-</html>
+  </html>
